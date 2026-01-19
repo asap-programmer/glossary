@@ -1,0 +1,61 @@
+services:
+  # База данных PostgreSQL
+  database:
+    image: postgres:15-alpine
+    container_name: blockchain-db
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: glossary
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./services/database/init:/docker-entrypoint-initdb.d
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - blockchain-network
+
+  # Glossary API (FastAPI)
+  glossary-api:
+    build:
+      context: ./services/glossary-api
+      dockerfile: Dockerfile
+    container_name: blockchain-api
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@database:5432/glossary
+    ports:
+      - "8000:8000"
+    depends_on:
+      database:
+        condition: service_healthy
+    networks:
+      - blockchain-network
+    restart: unless-stopped
+
+  # Graph Visualization (React + Nginx)
+  graph-frontend:
+    build:
+      context: ./services/graph-visualization
+      dockerfile: Dockerfile
+      args:
+        REACT_APP_API_URL: http://localhost:8000
+    container_name: blockchain-frontend
+    ports:
+      - "3000:80"
+    depends_on:
+      - glossary-api
+    networks:
+      - blockchain-network
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+
+networks:
+  blockchain-network:
+    driver: bridge
